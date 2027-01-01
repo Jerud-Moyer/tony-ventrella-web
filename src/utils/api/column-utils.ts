@@ -1,4 +1,5 @@
 import { Column } from "@/types"
+import { sendMail } from "@/services/mail-service"
 
 export const getCount = async(blogId: number) => {
   const res = await fetch(`/api/blog/get-count/0/${blogId}`)
@@ -66,19 +67,16 @@ export const getBlogs = async() => {
   return json
 }
 
+// The memory is already saved by now, so a failed notification is only logged
 export const notifyAdmin = async() => {
-  const res = await fetch('/api/mail', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
+  try {
+    await sendMail({
       name: 'Web User',
-      email: 'noreply@tonyventrella.com',
-      subject: 'memory',
-      message: "A new memory has been submitted"
+      senderEmail: 'noreply@tonyventrella.com',
+      message: 'A new memory has been submitted',
+      flag: 'subject: memory'
     })
-  })
-
-  return await res.json()
+  } catch(err) {
+    console.error('could not notify admin of new memory', err)
+  }
 }

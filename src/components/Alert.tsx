@@ -28,9 +28,7 @@ function Alert({ message, severity }: Props) {
   }
 
   useEffect(() => {
-    if(message) {
-      setShowAlert(true)
-    }
+    setShowAlert(Boolean(message))
   }, [message])
 
   return (
