@@ -22,6 +22,16 @@ The `pages/api` directory is mapped to `/api/*`. Files in this directory are tre
 
 This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
 
+## Contact form
+
+The contact form and the new-memory notification post from the browser to the shared mail API. Set its full URL, ending in `/api/v1/mail`, before building:
+
+```
+NEXT_PUBLIC_MAIL_API_URL=
+```
+
+The API's `MAIL_CLIENTS` needs a `tonyventrella.com` entry that lists every origin this site is served from.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

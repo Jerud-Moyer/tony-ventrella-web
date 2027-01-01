@@ -1,12 +1,14 @@
 import { AlertColor, Button, CircularProgress, FormControl, FormHelperText, InputLabel, MenuItem, Select, SelectChangeEvent, TextField } from '@mui/material'
 import React, { ChangeEvent, useState } from 'react'
 import Alert from '@/components/Alert'
+import { isValidEmail, MAX_MESSAGE_LENGTH, MAX_NAME_LENGTH, sendMail } from '@/services/mail-service'
 
+// error text for each field, empty when the field is valid
 interface ErrorState {
-  firstName: boolean;
-  email: boolean;
-  subject: boolean;
-  message: boolean
+  firstName: string;
+  email: string;
+  subject: string;
+  message: string;
 }
 
 function ContactForm() {
@@ -19,10 +21,10 @@ function ContactForm() {
   const [alertSeverity, setAlertSeverity] = useState<AlertColor>('success')
   const [loading, setLoading] = useState<boolean>(false)
   const [errors, setErrors] = useState<ErrorState>({
-    firstName: false,
-    email: false,
-    subject: false,
-    message: false
+    firstName: '',
+    email: '',
+    subject: '',
+    message: ''
   })
 
   const handleChange = ({ target }: 
@@ -51,49 +53,41 @@ function ContactForm() {
 
   }
 
+  const name = `${firstName.trim()} ${lastName.trim()}`.trim()
+
   const validate = (): boolean => {
-    const requiredFields = [
-      'firstName',
-      'email',
-      'subject',
-      'message'
-    ]
-    let isValid = true
-    requiredFields.forEach(field => {
-      switch (field) {
-        case 'firstName':
-          const hasNameInput = firstName.length > 0
-          setErrors(curr => (
-            {...curr, firstName: !hasNameInput}
-          ))
-          isValid = hasNameInput
-          break;
-        case 'email':
-          const hasEmailInput = email.length > 0
-          setErrors(curr => (
-            {...curr, email: !hasEmailInput}
-          ))
-          isValid = hasEmailInput
-          break
-        case 'subject':
-          const hasSubjectInput = subject.length > 0
-          setErrors(curr => (
-            {...curr, subject: !hasSubjectInput}
-          ))
-          isValid = hasSubjectInput
-          break;
-        case 'message':
-          const hasMessageInput = message.length > 0
-          setErrors(curr => (
-            {...curr, message: !hasMessageInput}
-          ))
-          isValid = hasMessageInput
-          break;
-        default:
-          break;
-      }
-    })
-    return isValid
+    const newErrors: ErrorState = {
+      firstName: '',
+      email: '',
+      subject: '',
+      message: ''
+    }
+
+    if(!firstName.trim()) {
+      newErrors.firstName = 'required field'
+    } else if(name.length > MAX_NAME_LENGTH) {
+      newErrors.firstName = `please keep your full name to ${MAX_NAME_LENGTH} characters or fewer`
+    }
+
+    if(!email.trim()) {
+      newErrors.email = 'required field'
+    } else if(!isValidEmail(email.trim())) {
+      newErrors.email = 'please enter a valid email, like name@example.com'
+    }
+
+    if(!subject) {
+      newErrors.subject = 'please select a subject'
+    }
+
+    const messageLength = message.trim().length
+    if(!messageLength) {
+      newErrors.message = 'required field'
+    } else if(messageLength > MAX_MESSAGE_LENGTH) {
+      newErrors.message = `your message is ${messageLength} characters, please shorten it to ${MAX_MESSAGE_LENGTH} or fewer`
+    }
+
+    setErrors(newErrors)
+    return !Object.values(newErrors).some(Boolean)
   }
 
   const clearForm = () => {
@@ -104,40 +98,28 @@ function ContactForm() {
     setMessage('')
   }
 
-  const handleSendEmail = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const handleSendEmail = async(e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault()
-    console.log('errors => ', errors)
-    let validated: boolean = validate()
-    if(validated) {
-      setLoading(true)
-      fetch('/api/mail', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          name: `${firstName} ${lastName}`,
-          email,
-          subject,
-          message
-        })
+    if(loading || !validate()) return
+
+    // reset so the alert shows again if the same error comes back
+    setResponse('')
+    setLoading(true)
+    try {
+      await sendMail({
+        name,
+        senderEmail: email.trim(),
+        message: message.trim(),
+        flag: `subject: ${subject}`
       })
-        .then(res => res.json())
-        .then(res => {
-          if(res.ok) {
-            console.log('res? => ', res)
-            setResponse('Thank you for reaching out! Tony will get back to you as soon as possible.')
-            setAlertSeverity('success')
-          }
-        })
-        .catch(err => {
-          setResponse(`sorry an error occured ${err}`)
-          setAlertSeverity('error')
-        })
-        .finally(() => {
-          clearForm()
-          setLoading(false)
-        })
+      setAlertSeverity('success')
+      setResponse('Thank you for reaching out! Tony will get back to you as soon as possible.')
+      clearForm()
+    } catch(err) {
+      setAlertSeverity('error')
+      setResponse((err as Error).message)
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -151,8 +133,8 @@ function ContactForm() {
         <div className='mx-12'>
           <div className='m-6'>
             <TextField
-              error={errors.firstName}
-              helperText={errors.firstName ? 'required field' : ''}
+              error={Boolean(errors.firstName)}
+              helperText={errors.firstName}
               variant='outlined'
               label='first name'
               color={errors.firstName ? 'error' : 'dark_green'}
@@ -175,8 +157,8 @@ function ContactForm() {
           </div>
           <div className='m-6'>
             <TextField
-              error={errors.email}
-              helperText={errors.email ? 'required field' : ''} 
+              error={Boolean(errors.email)}
+              helperText={errors.email} 
               variant='outlined'
               label='email'
               color={errors.email ? 'error' : 'dark_green'}
@@ -206,7 +188,7 @@ function ContactForm() {
                 subject
               </InputLabel>
               <Select
-                error={errors.subject}
+                error={Boolean(errors.subject)}
                 label='subject'
                 labelId='subject-label'
                 color={errors.subject ? 'error' : 'dark_green'}
@@ -229,16 +211,16 @@ function ContactForm() {
                 </MenuItem>
               </Select>
               <FormHelperText
-                error={errors.subject}
+                error={Boolean(errors.subject)}
               >
-                {errors.subject ? 'please select a subject' : ''}
+                {errors.subject}
               </FormHelperText>
             </FormControl>
           </div>
           <div className='m-6 mt-8'>
             <TextField
-              error={errors.message}
-              helperText={errors.message ? 'required field' : ''}
+              error={Boolean(errors.message)}
+              helperText={errors.message}
               variant='outlined'
               label='message'
               color='dark_green'
@@ -258,6 +240,7 @@ function ContactForm() {
           variant='outlined'
           color='dark_green'
           onClick={handleSendEmail}
+          disabled={loading}
         >
           send email
         </Button>
